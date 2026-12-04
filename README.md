@@ -1,78 +1,80 @@
-# 🍔 FoodHub — Food Ordering System
+# 🍔 FoodHub — Food Ordering System (Laravel)
 
-A complete food ordering system built with **PHP 8, Blade (BladeOne), HTML, JavaScript and CSS** — no frontend framework, no CSS framework. Runs out of the box on Laragon.
+A complete food ordering system built with **Laravel 13, Blade, Eloquent, HTML, vanilla JavaScript and custom CSS** — no frontend or CSS framework.
+
+> This is the Laravel/Blade edition of FoodHub (previously a slim MVC with BladeOne).
 
 ## Features
 
 ### Customer
-- 🍕 Menu with category filter chips, live search, and per-category styling
-- 🛒 AJAX add-to-cart with toast notifications and a live cart badge (vanilla `fetch`)
-- Quantity steppers, line update/remove, cart totals with free-delivery threshold
-- 💳 Checkout with validation, cash-on-delivery or (demo) card payment
+- 🍕 Menu with category filter chips, live search, per-category card styling
+- 🛒 AJAX add-to-cart (`fetch`) with toast notifications and a live cart badge
+- Quantity steppers, line update/remove, totals with a free-delivery threshold
+- 💳 Checkout with Laravel validation — cash on delivery or (demo) card payment
 - 📦 Order confirmation with a unique order code (`ORD-XXXXXX`)
 - 🛵 Order tracking by code with a visual status timeline
 
 ### Admin (`/admin` — login `admin` / `admin123`)
-- 📊 Dashboard: totals, pending/in-progress counts, revenue, latest orders
-- 📦 Order management: filter by status, view details, update status
-- 🍕 Menu item CRUD (name, category, price, emoji/image, availability)
+- 📊 Dashboard: totals, pending / in-progress counts, revenue, latest orders
+- 📦 Order management: filter by status, details, status updates
+- 🍕 Menu item CRUD (category, price, emoji/image, availability)
 - 🗂️ Category CRUD (protected against deleting non-empty categories)
-- Session-based auth with hashed passwords (`password_hash` / `password_verify`)
+- Session auth via a custom `admin` middleware (`EnsureAdmin`)
 
 ## Security
-- PDO **prepared statements everywhere** (no SQL injection)
-- Output escaped via Blade `{{ }}` (XSS)
-- **CSRF tokens** on every POST form and AJAX call
-- Order totals recalculated server-side from the DB (no price tampering)
-- Card data validated but never stored; `app/`, `config/`, `storage/` blocked via `.htaccess`
+- Eloquent with bound queries everywhere (no SQL injection)
+- Blade `{{ }}` escaping (XSS), `@csrf` on every form, Laravel CSRF verification
+- Laravel validator for all input; order totals recalculated server-side from the DB
+- Card data validated but never stored; `.env` unreachable through the web root rewrite
 
-## Setup (Laragon)
+## Setup (Laragon / XAMPP / artisan)
 
-1. MySQL running (Laragon default `root` with empty password — see `config/config.php`)
-2. Install + seed:
-   ```bash
-   composer install
-   php setup.php
-   ```
-3. Open **http://localhost/food-or/** (or `http://food-or.test` with Laragon vhosts)
+```bash
+composer install
+cp .env.example .env        # MySQL defaults: 127.0.0.1 / root / empty / food_or
+php artisan key:generate
+php artisan migrate --seed  # creates tables + demo menu + admin account
+```
 
-Quick test without Apache: `php -S localhost:8080 index.php`
+- Laragon: open **http://localhost/food-or/** (root `index.php` + `.htaccess` map into `public/`)
+- Or run `php artisan serve` → http://127.0.0.1:8000
 
 ## Project structure
 
 ```
 food-or/
-├── index.php              # Front controller (all routes)
-├── setup.php              # DB installer + demo data
-├── config/config.php      # App + database config
+├── index.php                 # Subfolder entry (shared-hosting style) → bootstrap/app.php
+├── .htaccess                 # Maps /assets/* into public/, routes the rest to index.php
+├── public/                   # Canonical Laravel web root (index.php + .htaccess + assets)
+│   └── assets/{css,js}       # Custom stylesheet + vanilla JS (AJAX cart, toasts)
+├── routes/web.php            # All routes (named)
 ├── app/
-│   ├── Core/              # Router, Database (PDO), base Controller
-│   ├── Controllers/       # Home, Cart, Checkout, Order
-│   │   └── Admin/         # Auth, Dashboard, Menu management
-│   ├── Models/            # Category, FoodItem, Order
-│   └── Views/             # Blade templates (BladeOne)
-├── assets/
-│   ├── css/style.css      # Custom stylesheet (no framework)
-│   └── js/app.js          # AJAX cart, steppers, toasts, toggles
-├── storage/cache/         # Compiled Blade templates
-└── vendor/                # Composer (eftec/bladeone)
+│   ├── Http/Controllers/     # Home, Cart, Checkout, Order
+│   │   └── Admin/            # Auth, Dashboard, Menu management
+│   ├── Http/Middleware/      # EnsureAdmin
+│   ├── Models/               # Category, FoodItem, Order, OrderItem, AdminUser (Eloquent)
+│   └── Support/helpers.php   # money(), cart helpers, status labels, food_visual()
+├── resources/views/          # Blade views (layouts, partials, storefront, admin)
+├── database/
+│   ├── migrations/           # categories, food_items, orders + order_items, admin_users
+│   └── seeders/              # Demo menu (19 items, 5 categories) + admin account
+└── config/foodhub.php        # Delivery fee, free-delivery threshold, statuses
 ```
 
 ## Routes
 
-| Method | Path                        | Purpose                        |
-|--------|-----------------------------|--------------------------------|
-| GET    | `/`                         | Menu (search + `?category=`)   |
-| POST   | `/cart/add`                 | Add to cart (AJAX JSON)        |
-| GET    | `/cart`                     | Cart page                      |
-| POST   | `/cart/update·remove·clear` | Cart operations                |
-| GET    | `/checkout`                 | Checkout form                  |
-| POST   | `/checkout`                 | Place order                    |
-| GET    | `/order/confirm/{code}`     | Confirmation page              |
-| GET    | `/order/{code}` · `/track`  | Track an order                 |
-| GET    | `/admin` …                  | Admin panel (auth required)    |
+| Method | Path                      | Name                     | Purpose                     |
+|--------|---------------------------|--------------------------|-----------------------------|
+| GET    | `/`                       | `home`                   | Menu (search + category)    |
+| POST   | `/cart/add`               | `cart.add`               | Add to cart (AJAX JSON)     |
+| GET    | `/cart`                   | `cart.index`             | Cart page                   |
+| POST   | `/cart/update·remove·clear` |                        | Cart operations             |
+| GET    | `/checkout`               | `checkout.index`         | Checkout form               |
+| POST   | `/checkout`               | `checkout.store`         | Place order                 |
+| GET    | `/order/confirm/{code}`   | `orders.confirm`         | Confirmation page           |
+| GET    | `/order/{code}` · `/track`| `orders.details`, `track`| Track an order              |
+| GET    | `/admin`                  | `admin.dashboard`        | Admin panel (`admin` mw)    |
 
-## Tech notes
-- Blade templates compiled by [BladeOne](https://github.com/EFTEC/BladeOne) (same syntax as Laravel Blade: `@extends`, `@section`, `@include`, `{{ }}`, `{!! !!}`)
-- Cart stored in the PHP session; orders in MySQL (`food_or`) with a transactional order + order-lines insert
-- Order status flow: `pending → preparing → on_the_way → delivered` (or `cancelled`)
+## Order status flow
+
+`pending → preparing → on_the_way → delivered` (or `cancelled`)

@@ -2,86 +2,36 @@
 
 namespace App\Models;
 
-use App\Core\Database;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class FoodItem
+class FoodItem extends Model
 {
-    public static function search(string $q = '', string $categorySlug = ''): array
+    protected $fillable = ['category_id', 'name', 'description', 'price', 'image', 'is_available'];
+
+    protected $casts = [
+        'price'        => 'decimal:2',
+        'is_available' => 'boolean',
+    ];
+
+    public function category(): BelongsTo
     {
-        $sql = 'SELECT f.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon
-                FROM food_items f
-                JOIN categories c ON c.id = f.category_id
-                WHERE 1 = 1';
-        $params = [];
-
-        if ($q !== '') {
-            $sql .= ' AND (f.name LIKE ? OR f.description LIKE ?)';
-            $params[] = "%{$q}%";
-            $params[] = "%{$q}%";
-        }
-        if ($categorySlug !== '') {
-            $sql .= ' AND c.slug = ?';
-            $params[] = $categorySlug;
-        }
-        $sql .= ' ORDER BY f.name';
-
-        $stmt = Database::pdo()->prepare($sql);
-        $stmt->execute($params);
-        return $stmt->fetchAll();
+        return $this->belongsTo(Category::class);
     }
 
-    public static function allWithCategory(): array
+    /** Menu search: keyword + optional category slug, alphabetical. */
+    public function scopeSearch(Builder $query, string $keyword = '', string $categorySlug = ''): Builder
     {
-        return self::search();
-    }
-
-    public static function find(int $id): ?array
-    {
-        $stmt = Database::pdo()->prepare(
-            'SELECT f.*, c.name AS category_name
-             FROM food_items f JOIN categories c ON c.id = f.category_id
-             WHERE f.id = ?'
-        );
-        $stmt->execute([$id]);
-        return $stmt->fetch() ?: null;
-    }
-
-    public static function create(array $data): int
-    {
-        $stmt = Database::pdo()->prepare(
-            'INSERT INTO food_items (category_id, name, description, price, image, is_available)
-             VALUES (?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([
-            $data['category_id'], $data['name'], $data['description'],
-            $data['price'], $data['image'], $data['is_available'],
-        ]);
-        return (int)Database::pdo()->lastInsertId();
-    }
-
-    public static function update(int $id, array $data): void
-    {
-        $stmt = Database::pdo()->prepare(
-            'UPDATE food_items
-             SET category_id = ?, name = ?, description = ?, price = ?, image = ?, is_available = ?
-             WHERE id = ?'
-        );
-        $stmt->execute([
-            $data['category_id'], $data['name'], $data['description'],
-            $data['price'], $data['image'], $data['is_available'], $id,
-        ]);
-    }
-
-    public static function delete(int $id): void
-    {
-        $stmt = Database::pdo()->prepare('DELETE FROM food_items WHERE id = ?');
-        $stmt->execute([$id]);
-    }
-
-    public static function countAvailable(): int
-    {
-        return (int)Database::pdo()
-            ->query('SELECT COUNT(*) c FROM food_items WHERE is_available = 1')
-            ->fetch()['c'];
+        return $query->with('category')
+            ->when($keyword !== '', fn (Builder $q) => $q->where(
+                fn (Builder $inner) => $inner->where('name', 'like', "%{$keyword}%")
+                    ->orWhere('description', 'like', "%{$keyword}%")
+            ))
+            ->when($categorySlug !== '', fn (Builder $q) => $q->whereHas(
+                'category',
+                fn (Builder $inner) => $inner->where('slug', $categorySlug)
+            ))
+            ->orderBy('name');
     }
 }

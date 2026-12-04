@@ -1,8 +1,14 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Serve existing files (assets) directly
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteRule ^ index.php [QSA,L]
+    # Static assets live inside public/
+    RewriteRule ^assets/(.*)$ public/assets/$1 [L]
+
+    # Everything else goes through the Laravel front controller.
+    # (No !-f exception on purpose: .env, composer.json etc. must never be served.)
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
 </IfModule>
